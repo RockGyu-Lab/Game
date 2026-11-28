@@ -4,73 +4,271 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>나의 게임 모음</title>
+  <!-- 한글이 깔끔하게 보이는 Pretendard 글꼴 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
   <style>
     * { box-sizing: border-box; }
+    :root {
+      --bg: #0d0b1e;
+      --card: rgba(255, 255, 255, 0.04);
+      --line: rgba(255, 255, 255, 0.08);
+      --text: #f3f1fb;
+      --muted: #9a94bd;
+      --accent: #ffb547;
+    }
     body {
       margin: 0;
       min-height: 100vh;
-      background: #14112b;
-      color: #f1eefc;
-      font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
-      padding: 48px 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard", system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
-    header { text-align: center; margin-bottom: 40px; }
-    h1 { margin: 0 0 8px; font-size: 2.2rem; }
-    header p { margin: 0; color: #a9a3d6; }
+    /* 뒤쪽에 은은하게 번지는 색 빛 */
+    .glow {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(600px 400px at 15% -5%, rgba(124, 92, 255, 0.28), transparent 70%),
+        radial-gradient(500px 380px at 95% 10%, rgba(255, 181, 71, 0.14), transparent 70%),
+        radial-gradient(700px 500px at 50% 110%, rgba(56, 189, 248, 0.10), transparent 70%);
+    }
+    .container { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+    /* ── 맨 위 ── */
+    nav {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 22px 0;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -0.01em; }
+    .logo-mark {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: linear-gradient(135deg, #7c5cff, #ffb547);
+      display: grid; place-items: center;
+      font-size: 0.8rem; font-weight: 800; color: #0d0b1e;
+    }
+    nav a.gh {
+      color: var(--muted); text-decoration: none; font-size: 0.9rem;
+      border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px;
+      transition: color 0.2s, border-color 0.2s;
+    }
+    nav a.gh:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.25); }
+
+    /* ── 소개 ── */
+    header.hero { padding: 56px 0 44px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 0.8rem; font-weight: 600; letter-spacing: 0.14em;
+      color: var(--accent);
+      background: rgba(255, 181, 71, 0.08);
+      border: 1px solid rgba(255, 181, 71, 0.2);
+      padding: 6px 12px; border-radius: 999px;
+    }
+    .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+    h1 {
+      margin: 18px 0 12px;
+      font-size: clamp(2.2rem, 6vw, 3.6rem);
+      line-height: 1.1;
+      letter-spacing: -0.035em;
+      font-weight: 800;
+    }
+    h1 .grad {
+      background: linear-gradient(90deg, #b9a6ff, #ffb547);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .sub { margin: 0; color: var(--muted); font-size: 1.1rem; }
+
+    /* ── 게임 카드 ── */
+    .section-title {
+      display: flex; align-items: baseline; justify-content: space-between;
+      border-top: 1px solid var(--line);
+      padding-top: 22px; margin-bottom: 18px;
+    }
+    .section-title h2 { margin: 0; font-size: 1rem; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
+    .section-title span { color: var(--muted); font-size: 0.9rem; }
+
     .grid {
-      max-width: 960px;
-      margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 18px;
     }
     .card {
-      display: block;
-      background: #221c4f;
-      border: 2px solid #332c70;
-      border-radius: 14px;
-      padding: 20px;
-      color: inherit;
-      text-decoration: none;
-      transition: border-color 0.15s, transform 0.15s;
+      position: relative;
+      display: flex; flex-direction: column;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow: hidden;
+      color: inherit; text-decoration: none;
+      transition: transform 0.25s ease, border-color 0.25s, box-shadow 0.25s;
     }
-    .card:hover { border-color: #ffb547; transform: translateY(-2px); }
-    .card h2 { margin: 0 0 8px; font-size: 1.2rem; }
-    .card p { margin: 0; color: #a9a3d6; font-size: 0.95rem; }
-    .empty { text-align: center; color: #a9a3d6; grid-column: 1 / -1; }
+    .card:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255, 255, 255, 0.18);
+      box-shadow: 0 20px 50px -20px var(--c, #7c5cff);
+    }
+    .thumb {
+      aspect-ratio: 16 / 9;
+      display: grid; place-items: center;
+      background: var(--thumb-bg);
+      border-bottom: 1px solid var(--line);
+      overflow: hidden;
+    }
+    .thumb svg { width: 62%; height: auto; transition: transform 0.4s ease; }
+    .card:hover .thumb svg { transform: scale(1.06) rotate(-1deg); }
+    .body { padding: 18px 20px 20px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .body h3 { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; }
+    .body p { margin: 0; color: var(--muted); font-size: 0.95rem; line-height: 1.5; }
+    .meta { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 10px; }
+    .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tag {
+      font-size: 0.75rem; color: #cfc9ee;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--line);
+      padding: 3px 9px; border-radius: 999px;
+    }
+    .play {
+      font-size: 0.9rem; font-weight: 600; color: var(--accent);
+      transition: transform 0.2s;
+      white-space: nowrap;
+    }
+    .card:hover .play { transform: translateX(3px); }
+
+    .empty {
+      grid-column: 1 / -1; text-align: center; color: var(--muted);
+      border: 1px dashed var(--line); border-radius: 18px; padding: 48px 20px;
+    }
+
+    footer {
+      margin: 64px 0 32px; padding-top: 22px;
+      border-top: 1px solid var(--line);
+      color: var(--muted); font-size: 0.85rem;
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>나의 게임 모음</h1>
-    <p>재미로 하나씩 만들어 보는 웹 게임들</p>
-  </header>
+  <div class="glow"></div>
 
-  <main class="grid" id="list"></main>
+  <div class="container">
+    <nav>
+      <div class="logo"><div class="logo-mark">RG</div>Game Lab</div>
+      <a class="gh" href="https://github.com/RockGyu-Lab/Game">GitHub ↗</a>
+    </nav>
+
+    <header class="hero">
+      <span class="eyebrow">WEB GAMES</span>
+      <h1>나의 <span class="grad">게임 모음</span></h1>
+      <p class="sub">재미로 하나씩 만들어 보는 웹 게임들</p>
+    </header>
+
+    <div class="section-title">
+      <h2>모든 게임</h2>
+      <span id="count"></span>
+    </div>
+    <main class="grid" id="list"></main>
+
+    <footer>
+      <span>브라우저에서 바로 플레이 · 설치 필요 없음</span>
+      <span>Made with HTML · CSS · JavaScript</span>
+    </footer>
+  </div>
 
   <script>
-    // 새 게임을 만들면 여기에 한 줄씩 추가하세요.
-    // 예: { title: "피하기 게임", folder: "dodge", desc: "떨어지는 것을 피하세요" },
+    // ── 게임 목록 ──
+    // 새 게임을 만들면 여기에 한 묶음씩 추가하세요.
+    //   title: 이름   folder: games/ 아래 폴더 이름   desc: 한 줄 소개
+    //   tags: 작은 꼬리표들   color: 카드에 마우스를 올렸을 때 빛나는 색
     const games = [
-      { title: "피하기 게임", folder: "dodge", desc: "위에서 떨어지는 돌을 피하세요" },
-      { title: "리버시", folder: "reversi", desc: "상대 돌을 끼워 뒤집는 보드게임" },
-      { title: "바둑", folder: "baduk", desc: "9·13·19줄 바둑, 둘이서 또는 컴퓨터와" },
+      { title: "피하기 게임", folder: "dodge",   desc: "위에서 떨어지는 돌을 좌우로 피하세요. 오래 버틸수록 빨라져요.",
+        tags: ["액션", "1인"], color: "#ff5c8a" },
+      { title: "리버시",     folder: "reversi", desc: "상대 돌을 끼워 뒤집는 보드게임. 난이도 3단계 컴퓨터와 대결해요.",
+        tags: ["보드", "1~2인"], color: "#2fbf7a" },
+      { title: "바둑",       folder: "baduk",   desc: "9·13·19줄 바둑. 둘이서 두거나 연습용 컴퓨터와 겨뤄 보세요.",
+        tags: ["보드", "1~2인"], color: "#e8b86b" },
     ];
 
+    // ── 썸네일 그림 (폴더 이름별). 없으면 기본 그림을 씀 ──
+    const thumbs = {
+      dodge: {
+        bg: "linear-gradient(135deg, #2a1640, #3d1838)",
+        svg: `<svg viewBox="0 0 160 90">
+          <rect x="30" y="8" width="16" height="16" rx="3" fill="#ff5c8a" opacity=".9"/>
+          <rect x="92" y="2" width="22" height="22" rx="4" fill="#ff5c8a" opacity=".7"/>
+          <rect x="64" y="32" width="12" height="12" rx="3" fill="#ff5c8a"/>
+          <rect x="118" y="38" width="14" height="14" rx="3" fill="#ff5c8a" opacity=".8"/>
+          <rect x="70" y="66" width="20" height="20" rx="4" fill="#ffb547"/>
+          <path d="M60 76h-8M108 76h-8" stroke="#ffb547" stroke-width="2.5" stroke-linecap="round" opacity=".6"/>
+        </svg>`,
+      },
+      reversi: {
+        bg: "linear-gradient(135deg, #0f3b2a, #1d5c40)",
+        svg: `<svg viewBox="0 0 160 90">
+          <defs>
+            <radialGradient id="rb" cx=".35" cy=".3"><stop offset="0" stop-color="#5a5470"/><stop offset="1" stop-color="#0a0815"/></radialGradient>
+            <radialGradient id="rw" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#b7b0d6"/></radialGradient>
+          </defs>
+          <g stroke="#2a7a52" stroke-width="1">
+            <rect x="35" y="0" width="90" height="90" fill="#23744b" rx="6"/>
+            <path d="M57.5 0v90M80 0v90M102.5 0v90M35 22.5h90M35 45h90M35 67.5h90"/>
+          </g>
+          <circle cx="68.75" cy="33.75" r="9" fill="url(#rw)"/><circle cx="91.25" cy="33.75" r="9" fill="url(#rb)"/>
+          <circle cx="68.75" cy="56.25" r="9" fill="url(#rb)"/><circle cx="91.25" cy="56.25" r="9" fill="url(#rw)"/>
+          <circle cx="113.75" cy="56.25" r="9" fill="url(#rb)"/>
+        </svg>`,
+      },
+      baduk: {
+        bg: "linear-gradient(135deg, #3b2612, #5e3d1c)",
+        svg: `<svg viewBox="0 0 160 90">
+          <defs>
+            <radialGradient id="bb" cx=".35" cy=".3"><stop offset="0" stop-color="#5a5470"/><stop offset="1" stop-color="#0a0815"/></radialGradient>
+            <radialGradient id="bw" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#b9b4cc"/></radialGradient>
+          </defs>
+          <rect x="35" y="0" width="90" height="90" rx="6" fill="#dcaa5e"/>
+          <g stroke="#6b4519" stroke-width=".9">
+            <path d="M42.5 7.5v75M55 7.5v75M67.5 7.5v75M80 7.5v75M92.5 7.5v75M105 7.5v75M117.5 7.5v75"/>
+            <path d="M42.5 7.5h75M42.5 20h75M42.5 32.5h75M42.5 45h75M42.5 57.5h75M42.5 70h75M42.5 82.5h75"/>
+          </g>
+          <circle cx="67.5" cy="32.5" r="5.6" fill="url(#bb)"/><circle cx="80" cy="32.5" r="5.6" fill="url(#bw)"/>
+          <circle cx="80" cy="45" r="5.6" fill="url(#bb)"/><circle cx="92.5" cy="45" r="5.6" fill="url(#bw)"/>
+          <circle cx="67.5" cy="57.5" r="5.6" fill="url(#bw)"/><circle cx="55" cy="45" r="5.6" fill="url(#bb)"/>
+        </svg>`,
+      },
+    };
+    const defaultThumb = (g) => ({
+      bg: "linear-gradient(135deg, #241c55, #3a2a78)",
+      svg: `<svg viewBox="0 0 160 90"><text x="80" y="58" text-anchor="middle" font-size="40" font-weight="800" fill="#ffffff" opacity=".85">${g.title[0]}</text></svg>`,
+    });
+
+    // ── 카드 그리기 ──
     const list = document.getElementById("list");
+    document.getElementById("count").textContent = games.length + "개";
 
     if (games.length === 0) {
       list.innerHTML = '<p class="empty">아직 게임이 없어요. 첫 게임을 만들어 볼까요?</p>';
-    } else {
-      for (const g of games) {
-        const a = document.createElement("a");
-        a.className = "card";
-        a.href = "games/" + g.folder + "/";
-        a.innerHTML = "<h2></h2><p></p>";
-        a.querySelector("h2").textContent = g.title;
-        a.querySelector("p").textContent = g.desc;
-        list.appendChild(a);
+    }
+    for (const g of games) {
+      const t = thumbs[g.folder] || defaultThumb(g);
+      const a = document.createElement("a");
+      a.className = "card";
+      a.href = "games/" + g.folder + "/";
+      a.style.setProperty("--c", g.color || "#7c5cff");
+      a.innerHTML = `
+        <div class="thumb" style="--thumb-bg: ${t.bg}">${t.svg}</div>
+        <div class="body">
+          <h3></h3>
+          <p></p>
+          <div class="meta"><div class="tags"></div><span class="play">플레이 →</span></div>
+        </div>`;
+      a.querySelector("h3").textContent = g.title;
+      a.querySelector("p").textContent = g.desc;
+      for (const tag of g.tags || []) {
+        const s = document.createElement("span");
+        s.className = "tag";
+        s.textContent = tag;
+        a.querySelector(".tags").appendChild(s);
       }
+      list.appendChild(a);
     }
   </script>
 </body>
