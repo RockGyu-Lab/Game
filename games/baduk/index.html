@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>바둑</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at top, #2b2366 0%, transparent 60%),
+        #14112b;
+      color: #f1eefc;
+      font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 40px;
+    }
+    a.back { color: #a9a3d6; text-decoration: none; font-size: 0.95rem; align-self: flex-start; }
+    a.back:hover { color: #ffb547; }
+    .wrap { width: min(100%, 560px); display: flex; flex-direction: column; align-items: center; }
+    h1 {
+      margin: 8px 0 16px;
+      font-size: 2.2rem;
+      letter-spacing: 0.08em;
+      background: linear-gradient(90deg, #ffd27a, #ffb547);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+
+    /* ── 알약 모양 버튼 묶음 ── */
+    .seg {
+      display: inline-flex; flex-wrap: wrap; justify-content: center;
+      background: #1c1742; border: 1px solid #332c70;
+      border-radius: 999px; padding: 4px; gap: 2px; margin-bottom: 10px;
+    }
+    .seg button {
+      background: transparent; color: #a9a3d6; border: 0; border-radius: 999px;
+      padding: 7px 14px; font-size: 0.95rem; cursor: pointer;
+    }
+    .seg button:hover { color: #f1eefc; }
+    .seg button.on { background: #ffb547; color: #1b1730; font-weight: 600; }
+
+    /* ── 점수판 ── */
+    .scores { display: flex; gap: 12px; width: 100%; margin: 6px 0 14px; }
+    .player {
+      flex: 1; display: flex; align-items: center; gap: 10px;
+      background: #1c1742; border: 2px solid #2a2460; border-radius: 14px;
+      padding: 10px 14px; transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .player.active { border-color: #ffb547; box-shadow: 0 0 18px rgba(255, 181, 71, 0.25); }
+    .player .icon { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+    .icon.b { background: radial-gradient(circle at 35% 30%, #5a5470, #17142a 60%, #0a0815); }
+    .icon.w { background: radial-gradient(circle at 35% 30%, #fff, #e9e5f8 55%, #b7b0d6); }
+    .player .name { font-size: 0.85rem; color: #a9a3d6; }
+    .player .info { font-size: 1rem; font-weight: 600; }
+
+    #status { min-height: 1.6em; font-size: 1.05rem; margin-bottom: 10px; text-align: center; }
+
+    /* ── 바둑판 (SVG로 그림) ── */
+    #board {
+      width: 100%;
+      border-radius: 12px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+      display: block;
+      touch-action: manipulation;
+    }
+    #board .ghost { opacity: 0; pointer-events: none; transition: opacity 0.1s; }
+    #board .pt { cursor: pointer; }
+    #board .pt:hover .ghost { opacity: 0.45; }
+    #board .stone.new { animation: place 0.2s ease-out; transform-box: fill-box; transform-origin: center; }
+    @keyframes place { from { transform: scale(1.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    #board .grp { cursor: pointer; }
+
+    /* ── 아래 버튼 ── */
+    .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
+    .actions button {
+      background: #221c4f; color: #f1eefc; border: 2px solid #332c70; border-radius: 12px;
+      padding: 10px 18px; font-size: 1rem; cursor: pointer;
+    }
+    .actions button:hover:not(:disabled) { border-color: #ffb547; }
+    .actions button:disabled { opacity: 0.4; cursor: default; }
+    .actions button.main { background: #ffb547; color: #1b1730; border-color: #ffb547; font-weight: 600; }
+
+    .help { color: #8b85b8; font-size: 0.9rem; text-align: center; margin-top: 18px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <a class="back" href="../../">← 게임 목록</a>
+
+  <div class="wrap">
+    <h1>바둑</h1>
+
+    <div class="seg">
+      <button id="modeAI" class="on">컴퓨터와 대결 (연습용)</button>
+      <button id="mode2P">둘이서 하기</button>
+    </div>
+    <div class="seg" id="sizes">
+      <button data-size="9" class="on">9줄</button>
+      <button data-size="13">13줄</button>
+      <button data-size="19">19줄</button>
+    </div>
+
+    <div class="scores">
+      <div class="player" id="pBlack">
+        <div class="icon b"></div>
+        <div><div class="name" id="nameBlack">흑</div><div class="info" id="iBlack"></div></div>
+      </div>
+      <div class="player" id="pWhite">
+        <div class="icon w"></div>
+        <div><div class="name" id="nameWhite">백</div><div class="info" id="iWhite"></div></div>
+      </div>
+    </div>
+
+    <div id="status"></div>
+    <svg id="board"></svg>
+
+    <div class="actions" id="actions"></div>
+
+    <p class="help">
+      상대 돌을 둘러싸서 숨 쉴 곳(활로)을 모두 막으면 따낼 수 있어요.<br>
+      둘 다 연달아 패스하면 대국이 끝나요. 그다음 죽은 돌을 눌러 표시하고 집을 세요.<br>
+      계산: 집 + 따낸 돌, 백은 덤 6.5집을 더 받아요.
+    </p>
+  </div>
+
+  <script>
+    // ── 1. 기본 값 ──
+    const EMPTY = 0, BLACK = 1, WHITE = 2;
+    const NAMES = { 1: "흑", 2: "백" };
+    const KOMI = 6.5;                 // 백이 나중에 두는 대신 받는 덤
+    const AI = WHITE, HUMAN = BLACK;  // 컴퓨터와 대결할 때 사람은 흑
+
+    let N = 9;            // 판 크기 (줄 수)
+    let board;            // 칸 N*N개를 한 줄로 늘어놓은 배열. i번째 칸 = (i/N 행, i%N 열)
+    let turn;             // 지금 차례
+    let caps;             // 따낸 돌 개수 { 1: 흑이 따낸 수, 2: 백이 따낸 수 }
+    let last;             // 마지막으로 둔 자리 (-1이면 없음)
+    let passes;           // 연속 패스 횟수
+    let phase;            // "play"(대국 중) → "scoring"(죽은 돌 표시) → "done"(끝)
+    let dead;             // 죽은 돌로 표시한 칸들
+    let msg;              // 잠깐 보여 줄 문구 (패스, 금지된 수 등)
+    let history;          // 무르기용 기록
+    let vsAI = true;
+    let aiTimer = null;
+
+    // ── 2. 새 게임 ──
+    function newGame() {
+      clearTimeout(aiTimer);
+      board = Array(N * N).fill(EMPTY);
+      turn = BLACK;
+      caps = { 1: 0, 2: 0 };
+      last = -1; passes = 0;
+      phase = "play"; dead = new Set();
+      msg = ""; history = [];
+      render();
+    }
+
+    // ── 3. 이웃 칸 (위, 아래, 왼쪽, 오른쪽) ──
+    function neighbors(i) {
+      const r = Math.floor(i / N), c = i % N, a = [];
+      if (r > 0) a.push(i - N);
+      if (r < N - 1) a.push(i + N);
+      if (c > 0) a.push(i - 1);
+      if (c < N - 1) a.push(i + 1);
+      return a;
+    }
+
+    // ── 4. 이어진 돌 덩어리와 그 활로(숨 쉴 빈칸) 찾기 ──
+    // i에서 시작해 같은 색 이웃을 계속 따라가며 모음
+    function groupAt(b, i) {
+      const color = b[i];
+      const stones = [i], seen = new Set([i]), libs = new Set();
+      for (let k = 0; k < stones.length; k++) {
+        for (const n of neighbors(stones[k])) {
+          if (b[n] === EMPTY) libs.add(n);
+          else if (b[n] === color && !seen.has(n)) { seen.add(n); stones.push(n); }
+        }
+      }
+      return { stones, libs };
+    }
+
+    // ── 5. 가상으로 돌을 놓아 보기 ──
+    // 놓을 수 없으면 null, 놓을 수 있으면 { 새 판, 따낸 돌 수 }
+    function tryMove(b, i, color) {
+      if (b[i] !== EMPTY) return null;
+      const nb = b.slice();
+      nb[i] = color;
+      const enemy = 3 - color;
+      let captured = 0;
+      // 1) 이웃한 상대 덩어리의 활로가 0이 되면 따냄
+      for (const n of neighbors(i)) {
+        if (nb[n] === enemy) {
+          const g = groupAt(nb, n);
+          if (g.libs.size === 0) {
+            for (const s of g.stones) nb[s] = EMPTY;
+            captured += g.stones.length;
+          }
+        }
+      }
+      // 2) 따낸 뒤에도 내 덩어리 활로가 0이면 자살수 → 금지
+      if (groupAt(nb, i).libs.size === 0) return null;
+      return { board: nb, captured };
+    }
+
+    // ── 6. 패 규칙 ──
+    // 내가 둔 결과가 '상대가 직전에 두기 전의 판'과 똑같아지면 금지 (서로 따내기를 끝없이 반복하는 것 방지)
+    function isKo(nb) {
+      const prev = history[history.length - 1];
+      return prev && prev.board.join("") === nb.join("");
+    }
+
+    // 지금 차례에 i에 둘 수 있는지 (가능하면 결과를 돌려줌)
+    function legal(i, color = turn) {
+      const r = tryMove(board, i, color);
+      if (!r || isKo(r.board)) return null;
+      return r;
+    }
+
+    // ── 7. 두기 / 패스 / 무르기 ──
+    function save() {
+      history.push({ board: board.slice(), turn, caps: { ...caps }, last, passes, msg });
+    }
+
+    function play(i) {
+      if (phase !== "play") return;
+      const r = legal(i);
+      if (!r) {
+        msg = board[i] === EMPTY
+          ? (tryMove(board, i, turn) ? "패! 바로 다시 따낼 수 없어요. 다른 곳에 한 수 두고 오세요." : "거기는 자살수라 둘 수 없어요.")
+          : "";
+        render();
+        return;
+      }
+      save();
+      board = r.board;
+      caps[turn] += r.captured;
+      last = i; passes = 0; msg = "";
+      turn = 3 - turn;
+      after();
+    }
+
+    function pass() {
+      if (phase !== "play") return;
+      save();
+      passes++;
+      last = -1;
+      msg = NAMES[turn] + " 패스. ";
+      turn = 3 - turn;
+      if (passes >= 2) { phase = "scoring"; dead = new Set(); }
+      after();
+    }
+
+    function undo() {
+      clearTimeout(aiTimer);
+      if (history.length === 0) return;
+      let s;
+      if (vsAI) {
+        // 사람이 두기 직전까지 되돌림 (컴퓨터 수도 함께 취소)
+        while (history.length > 0) {
+          s = history.pop();
+          if (s.turn === HUMAN) break;
+        }
+      } else {
+        s = history.pop();
+      }
+      board = s.board; turn = s.turn; caps = s.caps; last = s.last;
+      passes = s.passes; msg = "";
+      phase = "play"; dead = new Set();
+      render();
+    }
+
+    function after() {
+      render();
+      if (phase === "play" && vsAI && turn === AI) aiTimer = setTimeout(aiMove, 400);
+    }
+
+    // ── 8. 집 세기 ──
+    // 죽은 돌을 치운 판에서, 빈칸 덩어리가 한 가지 색 돌로만 둘러싸였으면 그 색의 집
+    function territory() {
+      const b = board.slice();
+      for (const d of dead) b[d] = EMPTY;
+      const owner = Array(N * N).fill(0);
+      const seen = new Set();
+      const terr = { 1: 0, 2: 0 };
+      for (let i = 0; i < N * N; i++) {
+        if (b[i] !== EMPTY || seen.has(i)) continue;
+        const region = [i], borders = new Set();
+        seen.add(i);
+        for (let k = 0; k < region.length; k++) {
+          for (const n of neighbors(region[k])) {
+            if (b[n] === EMPTY) { if (!seen.has(n)) { seen.add(n); region.push(n); } }
+            else borders.add(b[n]);
+          }
+        }
+        if (borders.size === 1) {
+          const color = [...borders][0];
+          for (const p of region) owner[p] = color;
+          terr[color] += region.length;
+        }
+      }
+      return { owner, terr };
+    }
+
+    function finalScore() {
+      const { terr } = territory();
+      let deadB = 0, deadW = 0;
+      for (const d of dead) { if (board[d] === BLACK) deadB++; else deadW++; }
+      return {
+        black: terr[1] + caps[1] + deadW,          // 흑: 흑집 + 흑이 따낸 돌 + 죽은 백돌
+        white: terr[2] + caps[2] + deadB + KOMI,   // 백: 백집 + 백이 따낸 돌 + 죽은 흑돌 + 덤
+      };
+    }
+
+    // 계가 중 돌을 누르면 그 덩어리 전체를 죽은 돌로 표시/해제
+    function toggleDead(i) {
+      if (board[i] === EMPTY) return;
+      const g = groupAt(board, i).stones;
+      const isDead = dead.has(i);
+      for (const s of g) isDead ? dead.delete(s) : dead.add(s);
+      render();
+    }
+
+    // ── 9. 컴퓨터 (연습용) ──
+    // 빈칸마다 간단한 요령으로 점수를 매기고 가장 높은 곳에 둠. 좋은 수가 없으면 패스
+    function aiMove() {
+      const { owner } = territory();
+      let best = -1, bestScore = -Infinity;
+      for (let i = 0; i < N * N; i++) {
+        const r = legal(i, AI);
+        if (!r) continue;
+        if (isEye(i, AI)) continue;          // 내 눈은 메우지 않기 (메우면 죽음)
+        let s = Math.random() * 2;
+
+        if (owner[i] === AI) s -= 40;        // 이미 내 집인 곳에 두면 손해
+
+        const g = groupAt(r.board, i);
+        s += r.captured * 30;                // 따낼 수 있으면 아주 좋음
+        if (g.libs.size === 1 && r.captured === 0) s -= 60; // 단수 자초(바로 잡힘)는 피함
+        for (const n of neighbors(i)) {
+          // 단수에 몰린 내 돌을 살려 내면 좋음
+          if (board[n] === AI && groupAt(board, n).libs.size === 1 && g.libs.size >= 2) s += 35;
+          // 상대를 단수로 몰면 좋음
+          if (r.board[n] === HUMAN && groupAt(r.board, n).libs.size === 1) s += 12;
+        }
+        if (owner[i] === HUMAN) s -= 25;     // 상대 집 안에 뛰어드는 건 대부분 헛수고
+
+        // 자리 선호: 1선은 나쁨, 3~4선은 좋음
+        const row = Math.floor(i / N), col = i % N;
+        const line = Math.min(row, col, N - 1 - row, N - 1 - col);
+        if (line === 0) s -= 6; else if (line === 1) s -= 2; else if (line <= 3) s += 2;
+
+        if (s > bestScore) { bestScore = s; best = i; }
+      }
+      if (best < 0 || bestScore < -20) pass();
+      else play(best);
+    }
+
+    // i가 color의 '눈'(사방이 내 돌로 막힌 빈칸)인지
+    function isEye(i, color) {
+      if (board[i] !== EMPTY) return false;
+      for (const n of neighbors(i)) if (board[n] !== color) return false;
+      const r = Math.floor(i / N), c = i % N;
+      let enemyDiag = 0, diagTotal = 0;
+      for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        const y = r + dr, x = c + dc;
+        if (y < 0 || y >= N || x < 0 || x >= N) continue;
+        diagTotal++;
+        if (board[y * N + x] === 3 - color) enemyDiag++;
+      }
+      return diagTotal === 4 ? enemyDiag <= 1 : enemyDiag === 0;
+    }
+
+    // ── 10. 그리기 (SVG) ──
+    const svg = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const actionsEl = document.getElementById("actions");
+
+    function starPoints() {
+      const s = N === 9 ? [2, 4, 6] : N === 13 ? [3, 6, 9] : [3, 9, 15];
+      const pts = [];
+      for (const r of s) for (const c of s) {
+        if (N === 9 && (r === 4) !== (c === 4)) continue; // 9줄은 가운데 + 네 귀만
+        pts.push([r, c]);
+      }
+      return pts;
+    }
+
+    function render() {
+      const CELL = 40, M = 30;
+      const size = M * 2 + CELL * (N - 1);
+      const R = CELL * 0.47;
+      const X = (i) => M + (i % N) * CELL;
+      const Y = (i) => M + Math.floor(i / N) * CELL;
+      svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+
+      let h = `
+        <defs>
+          <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#e8b86b"/><stop offset="1" stop-color="#c98f45"/>
+          </linearGradient>
+          <radialGradient id="gb" cx="0.35" cy="0.3" r="0.75">
+            <stop offset="0" stop-color="#5a5470"/><stop offset="0.6" stop-color="#17142a"/><stop offset="1" stop-color="#0a0815"/>
+          </radialGradient>
+          <radialGradient id="gw" cx="0.35" cy="0.3" r="0.75">
+            <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#eceaf4"/><stop offset="1" stop-color="#b9b4cc"/>
+          </radialGradient>
+          <filter id="sh"><feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-opacity="0.45"/></filter>
+        </defs>
+        <rect width="${size}" height="${size}" rx="12" fill="url(#wood)"/>`;
+
+      // 줄
+      for (let k = 0; k < N; k++) {
+        const p = M + k * CELL;
+        h += `<line x1="${M}" y1="${p}" x2="${size - M}" y2="${p}" stroke="#5c3b17" stroke-width="1.2"/>`;
+        h += `<line x1="${p}" y1="${M}" x2="${p}" y2="${size - M}" stroke="#5c3b17" stroke-width="1.2"/>`;
+      }
+      // 화점
+      for (const [r, c] of starPoints())
+        h += `<circle cx="${M + c * CELL}" cy="${M + r * CELL}" r="4" fill="#5c3b17"/>`;
+
+      // 계가 중이면 집 표시
+      const showTerr = phase !== "play";
+      const { owner } = showTerr ? territory() : { owner: [] };
+
+      const humanTurn = phase === "play" && !(vsAI && turn === AI);
+      for (let i = 0; i < N * N; i++) {
+        const x = X(i), y = Y(i);
+        const v = board[i];
+        if (v !== EMPTY) {
+          const isDead = dead.has(i);
+          const cls = "stone" + (i === last ? " new" : "") + (phase === "scoring" ? " grp" : "");
+          h += `<circle class="${cls}" data-i="${i}" cx="${x}" cy="${y}" r="${R}"
+                  fill="url(#${v === BLACK ? "gb" : "gw"})" filter="url(#sh)" opacity="${isDead ? 0.35 : 1}"/>`;
+          if (i === last)
+            h += `<circle cx="${x}" cy="${y}" r="${R * 0.3}" fill="none" stroke="${v === BLACK ? "#fff" : "#111"}" stroke-width="2" pointer-events="none"/>`;
+        }
+        if (showTerr && owner[i]) {
+          const s = CELL * 0.28;
+          h += `<rect x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}" rx="2"
+                  fill="${owner[i] === BLACK ? "#17142a" : "#f4f1ff"}" opacity="0.85" pointer-events="none"/>`;
+        }
+        // 둘 수 있는 빈칸: 마우스를 올리면 반투명 돌이 보임
+        if (v === EMPTY && humanTurn) {
+          h += `<g class="pt" data-i="${i}">
+                  <rect x="${x - CELL / 2}" y="${y - CELL / 2}" width="${CELL}" height="${CELL}" fill="transparent"/>
+                  <circle class="ghost" cx="${x}" cy="${y}" r="${R}" fill="url(#${turn === BLACK ? "gb" : "gw"})"/>
+                </g>`;
+        }
+      }
+      svg.innerHTML = h;
+
+      // 점수판
+      document.getElementById("nameBlack").textContent = vsAI ? "흑 · 나" : "흑";
+      document.getElementById("nameWhite").textContent = vsAI ? "백 · 컴퓨터" : "백";
+      if (phase === "play") {
+        document.getElementById("iBlack").textContent = "따낸 돌 " + caps[1];
+        document.getElementById("iWhite").textContent = "따낸 돌 " + caps[2] + " · 덤 " + KOMI;
+      } else {
+        const sc = finalScore();
+        document.getElementById("iBlack").textContent = sc.black + "집";
+        document.getElementById("iWhite").textContent = sc.white + "집";
+      }
+      document.getElementById("pBlack").classList.toggle("active", phase === "play" && turn === BLACK);
+      document.getElementById("pWhite").classList.toggle("active", phase === "play" && turn === WHITE);
+
+      // 상태 문구와 버튼
+      if (phase === "play") {
+        const who = vsAI ? (turn === AI ? "컴퓨터가 생각 중…" : "당신(흑) 차례예요") : NAMES[turn] + " 차례예요";
+        statusEl.textContent = msg + who;
+        actionsEl.innerHTML = `
+          <button id="bPass">패스</button>
+          <button id="bUndo">↶ 무르기</button>
+          <button id="bNew">새 게임</button>`;
+        document.getElementById("bPass").disabled = !humanTurn;
+      } else if (phase === "scoring") {
+        statusEl.textContent = "대국 끝! 죽은 돌을 눌러 표시한 뒤 '계가 확정'을 누르세요.";
+        actionsEl.innerHTML = `
+          <button id="bDone" class="main">계가 확정</button>
+          <button id="bUndo">↶ 대국으로 돌아가기</button>
+          <button id="bNew">새 게임</button>`;
+      } else {
+        const sc = finalScore();
+        const diff = Math.abs(sc.black - sc.white);
+        const winner = sc.black > sc.white ? BLACK : WHITE;
+        statusEl.textContent = vsAI
+          ? (winner === HUMAN ? `🎉 당신이 ${diff}집 이겼어요!` : `컴퓨터가 ${diff}집 이겼어요. 다시 도전!`)
+          : `🎉 ${NAMES[winner]} ${diff}집 승!`;
+        actionsEl.innerHTML = `
+          <button id="bUndo">↶ 무르기</button>
+          <button id="bNew" class="main">새 게임</button>`;
+      }
+      const u = document.getElementById("bUndo");
+      u.disabled = vsAI ? !history.some((s) => s.turn === HUMAN) : history.length === 0;
+      u.onclick = undo;
+      document.getElementById("bNew").onclick = newGame;
+      const p = document.getElementById("bPass"); if (p) p.onclick = pass;
+      const d = document.getElementById("bDone"); if (d) d.onclick = () => { phase = "done"; render(); };
+    }
+
+    // 판 클릭: 대국 중엔 돌 두기, 계가 중엔 죽은 돌 표시
+    svg.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-i]");
+      if (!t) return;
+      const i = Number(t.dataset.i);
+      if (phase === "play" && !(vsAI && turn === AI)) play(i);
+      else if (phase === "scoring") toggleDead(i);
+    });
+
+    // ── 11. 모드·크기 버튼 ──
+    const btnAI = document.getElementById("modeAI");
+    const btn2P = document.getElementById("mode2P");
+    btnAI.onclick = () => { vsAI = true;  btnAI.classList.add("on"); btn2P.classList.remove("on"); newGame(); };
+    btn2P.onclick = () => { vsAI = false; btn2P.classList.add("on"); btnAI.classList.remove("on"); newGame(); };
+    const sizesEl = document.getElementById("sizes");
+    for (const btn of sizesEl.querySelectorAll("button")) {
+      btn.onclick = () => {
+        N = Number(btn.dataset.size);
+        for (const o of sizesEl.querySelectorAll("button")) o.classList.toggle("on", o === btn);
+        newGame();
+      };
+    }
+
+    newGame();
+  </script>
+</body>
+</html>
