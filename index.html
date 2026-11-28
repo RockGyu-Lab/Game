@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>나의 게임 모음</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #14112b;
+      color: #f1eefc;
+      font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+      padding: 48px 16px;
+    }
+    header { text-align: center; margin-bottom: 40px; }
+    h1 { margin: 0 0 8px; font-size: 2.2rem; }
+    header p { margin: 0; color: #a9a3d6; }
+    .grid {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      display: block;
+      background: #221c4f;
+      border: 2px solid #332c70;
+      border-radius: 14px;
+      padding: 20px;
+      color: inherit;
+      text-decoration: none;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .card:hover { border-color: #ffb547; transform: translateY(-2px); }
+    .card h2 { margin: 0 0 8px; font-size: 1.2rem; }
+    .card p { margin: 0; color: #a9a3d6; font-size: 0.95rem; }
+    .empty { text-align: center; color: #a9a3d6; grid-column: 1 / -1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>나의 게임 모음</h1>
+    <p>재미로 하나씩 만들어 보는 웹 게임들</p>
+  </header>
+
+  <main class="grid" id="list"></main>
+
+  <script>
+    // 새 게임을 만들면 여기에 한 줄씩 추가하세요.
+    // 예: { title: "피하기 게임", folder: "dodge", desc: "떨어지는 것을 피하세요" },
+    const games = [
+      /* { title, folder, desc } */
+    ];
+
+    const list = document.getElementById("list");
+
+    if (games.length === 0) {
+      list.innerHTML = '<p class="empty">아직 게임이 없어요. 첫 게임을 만들어 볼까요?</p>';
+    } else {
+      for (const g of games) {
+        const a = document.createElement("a");
+        a.className = "card";
+        a.href = "games/" + g.folder + "/";
+        a.innerHTML = "<h2></h2><p></p>";
+        a.querySelector("h2").textContent = g.title;
+        a.querySelector("p").textContent = g.desc;
+        list.appendChild(a);
+      }
+    }
+  </script>
+</body>
+</html>
