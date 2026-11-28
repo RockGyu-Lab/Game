@@ -283,6 +283,7 @@
       const b = board.slice();
       for (const d of dead) b[d] = EMPTY;
       const owner = Array(N * N).fill(0);
+      const regionSize = Array(N * N).fill(0); // 그 빈칸이 속한 빈 영역의 크기
       const seen = new Set();
       const terr = { 1: 0, 2: 0 };
       for (let i = 0; i < N * N; i++) {
@@ -295,13 +296,14 @@
             else borders.add(b[n]);
           }
         }
+        for (const p of region) regionSize[p] = region.length;
         if (borders.size === 1) {
           const color = [...borders][0];
           for (const p of region) owner[p] = color;
           terr[color] += region.length;
         }
       }
-      return { owner, terr };
+      return { owner, terr, regionSize };
     }
 
     function finalScore() {
@@ -326,7 +328,11 @@
     // ── 9. 컴퓨터 (연습용) ──
     // 빈칸마다 간단한 요령으로 점수를 매기고 가장 높은 곳에 둠. 좋은 수가 없으면 패스
     function aiMove() {
-      const { owner } = territory();
+      const { owner: rawOwner, regionSize } = territory();
+      // 판 초반에는 넓은 빈 영역이 돌 하나에만 닿아도 '집'처럼 보이므로,
+      // 작은 영역만 진짜 집으로 봄 (그래야 첫 수부터 패스하는 일이 없음)
+      const small = Math.max(4, Math.floor(N * N / 10));
+      const owner = rawOwner.map((o, i) => (regionSize[i] <= small ? o : 0));
       let best = -1, bestScore = -Infinity;
       for (let i = 0; i < N * N; i++) {
         const r = legal(i, AI);
