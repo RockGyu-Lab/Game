@@ -121,7 +121,8 @@
 
     <p class="help">
       상대 돌을 둘러싸서 숨 쉴 곳(활로)을 모두 막으면 따낼 수 있어요.<br>
-      둘 다 연달아 패스하면 대국이 끝나요. 그다음 죽은 돌을 눌러 표시하고 집을 세요.<br>
+      둘 다 연달아 패스하면 대국이 끝나고 자동으로 계가해요. 죽은 돌 표시가 틀렸으면 눌러서 고칠 수 있어요.<br>
+      '형세 판단'을 누르면 대국 중에도 지금 누가 몇 집 앞서는지 볼 수 있어요.<br>
       계산: 집 + 따낸 돌, 백은 덤 6.5집을 더 받아요.
     </p>
   </div>
@@ -145,6 +146,11 @@
     let history;          // 무르기용 기록
     let vsAI = true;
     let aiTimer = null;
+    let estimate = null;  // 형세 판단 결과 (칸마다 -1(백 것) ~ +1(흑 것)), 없으면 null
+    let busy = false;     // 계산 중인지
+    let NB = [];          // NB[i] = i의 이웃 칸 목록 (계산을 빠르게 하려고 미리 만들어 둠)
+    let mark = null;      // 빠른 덩어리 검사용 표시판
+    let stamp = 0;
 
     // ── 2. 새 게임 ──
     function newGame() {
@@ -155,6 +161,9 @@
       last = -1; passes = 0;
       phase = "play"; dead = new Set();
       msg = ""; history = [];
+      estimate = null; busy = false;
+      NB = Array.from({ length: N * N }, (_, i) => neighbors(i));
+      mark = new Int32Array(N * N);
       render();
     }
 
@@ -225,7 +234,7 @@
     }
 
     function play(i) {
-      if (phase !== "play") return;
+      if (phase !== "play" || busy) return;
       const r = legal(i);
       if (!r) {
         msg = board[i] === EMPTY
@@ -238,18 +247,27 @@
       board = r.board;
       caps[turn] += r.captured;
       last = i; passes = 0; msg = "";
+      estimate = null;
       turn = 3 - turn;
       after();
     }
 
     function pass() {
-      if (phase !== "play") return;
+      if (phase !== "play" || busy) return;
       save();
       passes++;
       last = -1;
       msg = NAMES[turn] + " 패스. ";
       turn = 3 - turn;
-      if (passes >= 2) { phase = "scoring"; dead = new Set(); }
+      estimate = null;
+      if (passes >= 2) {
+        // 대국 끝 → 컴퓨터가 죽은 돌을 자동으로 찾아 표시
+        phase = "scoring"; dead = new Set();
+        busy = true;
+        render();
+        setTimeout(() => { dead = findDeadStones(); busy = false; render(); }, 30);
+        return;
+      }
       after();
     }
 
@@ -269,6 +287,7 @@
       board = s.board; turn = s.turn; caps = s.caps; last = s.last;
       passes = s.passes; msg = "";
       phase = "play"; dead = new Set();
+      estimate = null; busy = false;
       render();
     }
 
@@ -316,9 +335,138 @@
       };
     }
 
+    // ── 8-1. 자동 계가 / 형세 판단 (몬테카를로) ──
+    // 지금 판에서 양쪽이 무작위로 끝까지 두는 '가상 대국'을 수백 번 해 보고,
+    // 각 칸이 끝에 누구 것이 되었는지 평균을 냄. +1에 가까우면 흑 것, -1에 가까우면 백 것.
+
+    // 덩어리에 활로가 하나라도 있는지 (찾자마자 멈춰서 빠름)
+    function hasLiberty(b, i) {
+      stamp++;
+      const color = b[i], stack = [i];
+      mark[i] = stamp;
+      while (stack.length) {
+        const p = stack.pop();
+        for (const n of NB[p]) {
+          if (b[n] === EMPTY) return true;
+          if (b[n] === color && mark[n] !== stamp) { mark[n] = stamp; stack.push(n); }
+        }
+      }
+      return false;
+    }
+    // 덩어리를 판에서 들어냄
+    function removeGroup(b, i) {
+      const color = b[i], stack = [i];
+      b[i] = EMPTY;
+      while (stack.length) {
+        const p = stack.pop();
+        for (const n of NB[p]) if (b[n] === color) { b[n] = EMPTY; stack.push(n); }
+      }
+    }
+    // 가상 대국용 빠른 착수. 자살수면 false
+    function placeFast(b, i, color) {
+      b[i] = color;
+      let captured = false;
+      for (const n of NB[i]) {
+        if (b[n] === 3 - color && !hasLiberty(b, n)) { removeGroup(b, n); captured = true; }
+      }
+      if (!captured && !hasLiberty(b, i)) { b[i] = EMPTY; return false; }
+      return true;
+    }
+    // 사방이 내 돌인 빈칸 (가상 대국에서 내 눈은 메우지 않음)
+    function eyeLike(b, i, color) {
+      for (const n of NB[i]) if (b[n] !== color) return false;
+      return true;
+    }
+
+    // 가상 대국 한 판을 끝까지 두고, 칸마다 누구 것인지(+1 흑 / -1 백 / 0)를 own에 더함
+    function playout(own) {
+      const b = board.slice();
+      let color = turn, passCount = 0, moves = 0;
+      const limit = N * N * 3;
+      const empties = [];
+      while (passCount < 2 && moves < limit) {
+        empties.length = 0;
+        for (let i = 0; i < b.length; i++) if (b[i] === EMPTY) empties.push(i);
+        let played = false;
+        // 빈칸을 무작위 순서로 살펴보며 둘 수 있는 첫 곳에 둠
+        for (let k = empties.length; k > 0; k--) {
+          const j = Math.floor(Math.random() * k);
+          const i = empties[j];
+          empties[j] = empties[k - 1];
+          if (eyeLike(b, i, color)) continue;
+          if (placeFast(b, i, color)) { played = true; break; }
+        }
+        passCount = played ? 0 : passCount + 1;
+        color = 3 - color;
+        moves++;
+      }
+      for (let i = 0; i < b.length; i++) {
+        if (b[i] === BLACK) own[i] += 1;
+        else if (b[i] === WHITE) own[i] -= 1;
+        else {
+          // 빈칸은 둘러싼 돌 색으로
+          let bl = 0, wh = 0;
+          for (const n of NB[i]) { if (b[n] === BLACK) bl++; else if (b[n] === WHITE) wh++; }
+          if (bl && !wh) own[i] += 1; else if (wh && !bl) own[i] -= 1;
+        }
+      }
+    }
+
+    function ownership() {
+      const runs = N === 9 ? 400 : N === 13 ? 200 : 100; // 판이 클수록 한 판이 오래 걸려서 적게
+      const own = new Float32Array(N * N);
+      for (let k = 0; k < runs; k++) playout(own);
+      for (let i = 0; i < own.length; i++) own[i] /= runs;
+      return own;
+    }
+
+    // 죽은 돌 찾기: 덩어리 전체의 평균이 상대 쪽으로 기울면 죽은 돌
+    function findDeadStones(own = ownership()) {
+      const result = new Set(), seen = new Set();
+      for (let i = 0; i < N * N; i++) {
+        if (board[i] === EMPTY || seen.has(i)) continue;
+        const g = groupAt(board, i).stones;
+        let sum = 0;
+        for (const s of g) { seen.add(s); sum += own[s]; }
+        const avg = sum / g.length;
+        if ((board[i] === BLACK && avg < -0.2) || (board[i] === WHITE && avg > 0.2))
+          for (const s of g) result.add(s);
+      }
+      return result;
+    }
+
+    // 형세 판단: 확실해 보이는 집과 죽을 것 같은 돌로 예상 점수 계산
+    const SURE = 0.3;     // 빈칸이 이 정도 이상 한쪽으로 기울면 그쪽 집으로 봄
+    let estDead = new Set(); // 형세 판단에서 죽을 것 같은 돌
+    function estimateScore() {
+      let black = caps[1], white = caps[2] + KOMI;
+      for (let i = 0; i < N * N; i++) {
+        const v = board[i], o = estimate[i];
+        if (v === EMPTY) { if (o > SURE) black++; else if (o < -SURE) white++; }
+        else if (estDead.has(i)) {
+          // 죽은 돌 하나 = 상대 집 1 + 상대가 따낸 돌 1
+          if (v === WHITE) black += 2; else white += 2;
+        }
+      }
+      return { black, white };
+    }
+
+    function showEstimate() {
+      if (phase !== "play" || busy) return;
+      if (estimate) { estimate = null; render(); return; } // 한 번 더 누르면 끄기
+      busy = true;
+      render();
+      setTimeout(() => {
+        estimate = ownership();
+        estDead = findDeadStones(estimate);
+        busy = false;
+        render();
+      }, 30);
+    }
+
     // 계가 중 돌을 누르면 그 덩어리 전체를 죽은 돌로 표시/해제
     function toggleDead(i) {
-      if (board[i] === EMPTY) return;
+      if (board[i] === EMPTY || busy) return;
       const g = groupAt(board, i).stones;
       const isDead = dead.has(i);
       for (const s of g) isDead ? dead.delete(s) : dead.add(s);
@@ -427,23 +575,29 @@
       for (const [r, c] of starPoints())
         h += `<circle cx="${M + c * CELL}" cy="${M + r * CELL}" r="4" fill="#5c3b17"/>`;
 
-      // 계가 중이면 집 표시
-      const showTerr = phase !== "play";
-      const { owner } = showTerr ? territory() : { owner: [] };
+      // 집 표시: 계가 중이면 실제 집, 형세 판단 중이면 예상 집
+      let owner = [];
+      if (phase !== "play" && !busy) owner = territory().owner;
+      else if (phase === "play" && estimate)
+        owner = Array.from(estimate, (o, i) =>
+          estDead.has(i) ? 3 - board[i] : (o > SURE ? BLACK : o < -SURE ? WHITE : 0));
+      const showTerr = owner.length > 0;
+      // 형세 판단에서 '죽을 것 같은 돌'
+      const likelyDead = (i) => estimate && phase === "play" && estDead.has(i);
 
-      const humanTurn = phase === "play" && !(vsAI && turn === AI);
+      const humanTurn = phase === "play" && !busy && !(vsAI && turn === AI);
       for (let i = 0; i < N * N; i++) {
         const x = X(i), y = Y(i);
         const v = board[i];
         if (v !== EMPTY) {
-          const isDead = dead.has(i);
+          const isDead = dead.has(i) || likelyDead(i);
           const cls = "stone" + (i === last ? " new" : "") + (phase === "scoring" ? " grp" : "");
           h += `<circle class="${cls}" data-i="${i}" cx="${x}" cy="${y}" r="${R}"
                   fill="url(#${v === BLACK ? "gb" : "gw"})" filter="url(#sh)" opacity="${isDead ? 0.35 : 1}"/>`;
           if (i === last)
             h += `<circle cx="${x}" cy="${y}" r="${R * 0.3}" fill="none" stroke="${v === BLACK ? "#fff" : "#111"}" stroke-width="2" pointer-events="none"/>`;
         }
-        if (showTerr && owner[i]) {
+        if (showTerr && owner[i] && (v === EMPTY || dead.has(i) || likelyDead(i))) {
           const s = CELL * 0.28;
           h += `<rect x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}" rx="2"
                   fill="${owner[i] === BLACK ? "#17142a" : "#f4f1ff"}" opacity="0.85" pointer-events="none"/>`;
@@ -461,7 +615,11 @@
       // 점수판
       document.getElementById("nameBlack").textContent = vsAI ? "흑 · 나" : "흑";
       document.getElementById("nameWhite").textContent = vsAI ? "백 · 컴퓨터" : "백";
-      if (phase === "play") {
+      if (phase === "play" && estimate) {
+        const sc = estimateScore();
+        document.getElementById("iBlack").textContent = "예상 " + sc.black + "집";
+        document.getElementById("iWhite").textContent = "예상 " + sc.white + "집";
+      } else if (phase === "play" || busy) {
         document.getElementById("iBlack").textContent = "따낸 돌 " + caps[1];
         document.getElementById("iWhite").textContent = "따낸 돌 " + caps[2] + " · 덤 " + KOMI;
       } else {
@@ -475,14 +633,23 @@
       // 상태 문구와 버튼
       if (phase === "play") {
         const who = vsAI ? (turn === AI ? "컴퓨터가 생각 중…" : "당신(흑) 차례예요") : NAMES[turn] + " 차례예요";
-        statusEl.textContent = msg + who;
+        if (busy) statusEl.textContent = "형세를 계산하는 중…";
+        else if (estimate) {
+          const sc = estimateScore(), d = Math.abs(sc.black - sc.white);
+          statusEl.textContent = `형세 판단: ${sc.black > sc.white ? "흑" : "백"}이 약 ${d}집 앞서요 (흐린 돌은 죽을 것 같은 돌)`;
+        } else statusEl.textContent = msg + who;
         actionsEl.innerHTML = `
           <button id="bPass">패스</button>
+          <button id="bEst">${estimate ? "형세 판단 끄기" : "형세 판단"}</button>
           <button id="bUndo">↶ 무르기</button>
           <button id="bNew">새 게임</button>`;
         document.getElementById("bPass").disabled = !humanTurn;
+        document.getElementById("bEst").disabled = busy || (vsAI && turn === AI);
+        document.getElementById("bEst").onclick = showEstimate;
       } else if (phase === "scoring") {
-        statusEl.textContent = "대국 끝! 죽은 돌을 눌러 표시한 뒤 '계가 확정'을 누르세요.";
+        statusEl.textContent = busy
+          ? "대국 끝! 죽은 돌을 찾는 중…"
+          : "자동 계가 완료! 죽은 돌 표시가 틀렸으면 돌을 눌러 고친 뒤 '계가 확정'을 누르세요.";
         actionsEl.innerHTML = `
           <button id="bDone" class="main">계가 확정</button>
           <button id="bUndo">↶ 대국으로 돌아가기</button>
@@ -503,7 +670,8 @@
       u.onclick = undo;
       document.getElementById("bNew").onclick = newGame;
       const p = document.getElementById("bPass"); if (p) p.onclick = pass;
-      const d = document.getElementById("bDone"); if (d) d.onclick = () => { phase = "done"; render(); };
+      const d = document.getElementById("bDone");
+      if (d) { d.disabled = busy; d.onclick = () => { phase = "done"; render(); }; }
     }
 
     // 판 클릭: 대국 중엔 돌 두기, 계가 중엔 죽은 돌 표시
